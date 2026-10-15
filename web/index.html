@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robber's Rummy</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: #1e1e1e; color: #eee; padding: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  display: flex; flex-direction: column; gap: 8px;
+  user-select: none; -webkit-user-select: none;
+}
+#top { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 0.9em; }
+#top .turn { color: #FFD700; font-weight: bold; }
+#timer { margin-left: auto; font-size: 1.2em; font-weight: bold; font-variant-numeric: tabular-nums; }
+#timer.low { color: #ff6b6b; }
+#msg { min-height: 1.4em; color: #cfe8d5; font-size: 0.92em; }
+#msg.err { color: #ff8f8f; }
+#board { flex: 1; min-height: 0; display: flex; gap: 8px; }
+#table {
+  flex: 1; min-width: 0; overflow-y: auto; padding: 10px; border-radius: 8px;
+  background: #1f5a3a; display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start;
+}
+#side {
+  width: 42%; overflow-y: auto; padding: 10px; border-radius: 8px; background: #26343d;
+  display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start;
+}
+#side[hidden] { display: none; }
+#side p { width: 100%; font-size: 0.88em; line-height: 1.4; color: #cfdde5; }
+#side .tile { width: 31px; height: 42px; font-size: 1.05em; cursor: inherit; touch-action: auto; }
+#side .meld.same { opacity: 0.4; }
+#side .meld.back { cursor: pointer; border-color: #6fb3d9; }
+#side .meld.back:hover { background: rgba(111,179,217,0.3); }
+@media (max-width: 700px) { #board { flex-direction: column; } #side { width: auto; max-height: 48%; } }
+.meld { display: flex; gap: 2px; padding: 4px; border-radius: 7px; border: 2px solid transparent; background: rgba(0,0,0,0.18); }
+.meld.bad { border-color: #ff5252; }
+.meld.mine { border-color: #7fd89a; }
+.hint { color: rgba(255,255,255,0.55); margin: auto; text-align: center; }
+#rack {
+  background: #3b2a1c; border-radius: 8px; padding: 8px; min-height: 124px; max-height: 40%;
+  overflow-y: auto; display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start;
+}
+.drop { box-shadow: 0 0 0 3px #FFD700 inset; }
+.tile {
+  width: 38px; height: 52px; border-radius: 5px; background: #fbf7ec; border: 1px solid #b9b19c;
+  box-shadow: 0 2px 3px rgba(0,0,0,0.35); font-weight: 800; font-size: 1.3em; line-height: 1;
+  display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; flex-shrink: 0;
+}
+.c0 { color: #d11f3a; } .c1 { color: #e58a00; } .c2 { color: #111; } .c3 { color: #1558c0; } .cj { color: #7b2fb5; }
+.tile.new { background: #fff1a8; }
+.tile.tip { outline: 3px dashed #35c46b; outline-offset: -1px; }
+.tile.where { outline: 3px solid #6fb3d9; }
+.tile.sel { outline: 3px solid #FFD700; transform: translateY(-3px); }
+.tile.drag { opacity: 0.3; }
+#ghost { position: fixed; z-index: 50; pointer-events: none; display: flex; gap: 2px; transform: translate(-50%, -60%); }
+#buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select {
+  background: #3a3a3a; color: #eee; border: 1px solid #5a5a5a; border-radius: 5px; padding: 9px 12px; font-size: 0.9em;
+}
+button { cursor: pointer; }
+button:hover:enabled { background: #4a4a4a; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.main { background: #23804a; border-color: #2fa861; font-weight: bold; }
+button.main:hover:enabled { background: #2a9658; }
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 100; padding: 16px; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center;
+}
+.overlay[hidden] { display: none; }
+.overlay h2 { color: #FFD700; }
+.overlay label { display: flex; gap: 10px; align-items: center; justify-content: space-between; width: 270px; }
+.overlay .tiles { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; max-width: 640px; margin-top: 6px; }
+.overlay .tile { cursor: default; }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div id="msg" role="status"></div>
+<div id="board"><div id="table"></div><div id="side" hidden></div></div>
+<div id="rack"></div>
+<div id="buttons">
+  <button class="main" id="b-finish">✅ Done</button>
+  <button id="b-draw">🎴 Draw</button>
+  <button id="b-undo">↩️ Undo</button>
+  <button id="b-reset">⏮️ Restart turn</button>
+  <button id="b-before" title="The table before the computer's last move">🕘 Previous table</button>
+  <button id="b-help" title="What could you play?">💡 Hint</button>
+  <button id="b-color">Sort by color</button>
+  <button id="b-num">Sort by number</button>
+  <button id="b-new">🔄 New game</button>
+</div>
+
+<div class="overlay" id="start">
+  <h2>🃏 Robber's Rummy</h2>
+  <label>Computer level
+    <select id="s-level"><option value="easy">Easy</option><option value="hard" selected>Hard</option></select>
+  </label>
+  <label>Time limit
+    <select id="s-time"><option value="0" selected>None</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select>
+  </label>
+  <div style="max-width:460px;font-size:0.88em;color:#bbb;line-height:1.45">
+    Drag tiles to the table. Tap tiles to select several, then drag them together.
+    Your opening must be worth at least 40 points. Drawing ends your turn.
+  </div>
+  <button class="main" id="b-start">Start game</button>
+  <button id="b-back" hidden>Back to the game</button>
+</div>
+<div class="overlay" id="end" hidden></div>
+
+<script src="engine.js"></script>
+<script>
+const BOTS = 1; // the engine supports more than one computer opponent
+const BOT_DELAY = 900;
+const $ = id => document.getElementById(id);
+const { isJoker, color, num } = Rummy;
+
+let G = null, history = [], selected = new Set(), fresh = new Set();
+let drag = null, limit = 0, deadline = 0, ticker = null, botTimer = null;
+
+let before = [];       // the table before the computer's turn
+let side = null;       // side panel: "before" | "hint" | null
+let tip;               // hint for this turn; undefined: not asked yet, null: no move
+
+const myTurn = () => G && !G.over && !Rummy.current(G).bot;
+
+function say(text, err = false) {
+  $("msg").textContent = text;
+  $("msg").classList.toggle("err", err);
+}
+
+// ── Rendering ──
+function tileEl(id) {
+  const el = document.createElement("div");
+  el.className = `tile ${isJoker(id) ? "cj" : "c" + color(id)}`;
+  el.classList.toggle("new", fresh.has(id));
+  el.classList.toggle("sel", selected.has(id));
+  el.classList.toggle("tip", Boolean(tip && tip.ids.includes(id)));
+  el.dataset.id = id;
+  el.textContent = isJoker(id) ? "★" : num(id);
+  return el;
+}
+function render() {
+  cancelDrag();
+  const mine = myTurn();
+  $("top").replaceChildren(...G.players.map((p, i) => {
+    const el = document.createElement("span");
+    el.textContent = `${p.name}: ${p.hand.length} tiles${p.out ? "" : " (not opened yet)"}`;
+    if (i === G.turn && !G.over) el.className = "turn";
+    return el;
+  }));
+  const stock = document.createElement("span");
+  stock.textContent = `Stock: ${G.stock.length}`;
+  const timer = document.createElement("span");
+  timer.id = "timer";
+  $("top").append(stock, timer);
+
+  const old = new Set(G.snap.table.flat());
+  $("table").replaceChildren(...G.table.map((m, i) => {
+    const el = document.createElement("div");
+    el.className = "meld";
+    el.dataset.meld = i;
+    if (!Rummy.meldValue(m)) el.classList.add("bad");
+    else if (mine && m.some(id => !old.has(id))) el.classList.add("mine");
+    el.append(...m.map(tileEl));
+    return el;
+  }));
+  if (!G.table.length) {
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = "The table is empty. Drag tiles here.";
+    $("table").append(hint);
+  }
+  $("rack").replaceChildren(...G.players[0].hand.map(tileEl));
+
+  const placed = mine ? Rummy.placed(G).length : 0;
+  $("b-finish").disabled = !mine || !placed;
+  $("b-draw").disabled = !mine;
+  $("b-draw").textContent = G.stock.length ? "🎴 Draw" : "⏭️ Pass";
+  $("b-undo").disabled = $("b-reset").disabled = !mine || !history.length;
+  $("b-color").disabled = $("b-num").disabled = $("b-help").disabled = !mine;
+  $("b-before").disabled = !mine || !changed(before, G.snap.table).length;
+  renderSide();
+  tick();
+}
+
+// ── Side panel: previous table, hint ──
+const sig = m => [...m].sort((a, b) => a - b).join();
+function changed(melds, table) {
+  const now = new Set(table.map(sig));
+  return melds.filter(m => !now.has(sig(m)));
+}
+function sideMeld(m, same) {
+  const el = document.createElement("div");
+  el.className = same ? "meld same" : "meld";
+  el.append(...m.map(tileEl));
+  return el;
+}
+function renderSide() {
+  const open = side === "hint" ? myTurn() && tip : side === "before" && !$("b-before").disabled;
+  $("side").hidden = !open;
+  if (!open) return;
+  const text = document.createElement("p");
+  const melds = side === "hint" ? tip.table : before;
+  const diff = changed(melds, side === "hint" ? G.snap.table : G.table);
+  const same = melds.filter(m => !diff.includes(m)).map(m => sideMeld(m, true));
+  if (side === "hint") {
+    text.textContent = "The table would look like this. Changes come first; your tiles are marked green.";
+    const go = document.createElement("button");
+    go.className = "main";
+    go.textContent = "Play it for me";
+    go.onclick = () => {
+      history.push(copyState());
+      Rummy.applyHint(G, tip);
+      selected.clear();
+      side = null;
+      say("Played. Press Done to accept it, or Undo to take it back.");
+      render();
+    };
+    $("side").replaceChildren(text, go, ...diff.map(m => sideMeld(m, false)), ...same);
+    return;
+  }
+  text.textContent = "The table before the computer's move. Tap a meld with a blue border to put it back. Melds that break because of this turn red.";
+  $("side").replaceChildren(text, ...diff.map(m => {
+    const el = sideMeld(m, false);
+    el.classList.add("back");
+    const mark = on => m.forEach(id => document.querySelector(`#table [data-id="${id}"]`)?.classList.toggle("where", on));
+    el.onpointerenter = () => mark(true);
+    el.onpointerleave = () => mark(false);
+    el.onclick = () => doMove(m, { type: "new" });
+    return el;
+  }), ...same);
+}
+function showEnd() {
+  const { winners, points, blocked } = G.over;
+  const box = $("end");
+  const title = document.createElement("h2");
+  title.textContent = winners.length > 1 ? "It's a draw!" : winners[0] === 0 ? "🎉 You won!" : `${G.players[winners[0]].name} won`;
+  box.replaceChildren(title);
+  if (blocked) {
+    const why = document.createElement("div");
+    why.textContent = "The stock is empty and nobody could move. The fewest penalty points win.";
+    box.append(why);
+  }
+  G.players.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.textContent = `${p.name}: ${points[i] ? "−" + points[i] : 0} points`;
+    const tiles = document.createElement("div");
+    tiles.className = "tiles";
+    tiles.append(...p.hand.map(tileEl));
+    row.append(tiles);
+    box.append(row);
+  });
+  const again = document.createElement("button");
+  again.className = "main";
+  again.textContent = "🔄 New game";
+  again.onclick = () => { box.hidden = true; $("b-back").hidden = true; $("start").hidden = false; };
+  box.append(again);
+  box.hidden = false;
+}
+
+// ── Turn flow ──
+function start() {
+  clearTimeout(botTimer);
+  limit = Number($("s-time").value);
+  G = Rummy.newGame({ bots: BOTS, level: $("s-level").value });
+  sortHand(byColor);
+  fresh = new Set();
+  before = [];
+  side = null;
+  $("start").hidden = true;
+  say(myTurn() ? "You start." : `${Rummy.current(G).name} starts.`);
+  startTurn();
+}
+function startTurn() {
+  history = [];
+  selected.clear();
+  tip = undefined;
+  if (side === "hint") side = null;
+  if (G.turn === 1 && !G.over) before = G.table.map(m => [...m]); // before the first computer's turn
+  clearInterval(ticker);
+  deadline = 0;
+  if (G.over) { render(); showEnd(); return; }
+  if (myTurn()) {
+    if (limit) { deadline = Date.now() + limit * 1000; ticker = setInterval(tick, 250); }
+  } else {
+    botTimer = setTimeout(botMove, BOT_DELAY);
+  }
+  render();
+}
+function botMove() {
+  const name = Rummy.current(G).name;
+  const r = Rummy.botTurn(G);
+  if (r.type === "play") {
+    fresh = new Set(r.ids);
+    say(`${name} played ${r.ids.length} tile(s), marked yellow.`);
+  } else {
+    say(r.type === "draw" ? `${name} drew a tile.` : `${name} passed.`);
+  }
+  startTurn();
+}
+function tick() {
+  const el = $("timer");
+  if (!el || !deadline) return;
+  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  el.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  el.classList.toggle("low", left <= 15);
+  if (left > 0) return;
+  deadline = 0;
+  const r = Rummy.timeout(G);
+  fresh = new Set(r.type === "draw" && r.id !== null ? [r.id] : []);
+  say({
+    finish: "Time is up. Your move is valid.",
+    draw: r.id === null ? "Time is up. You passed." : "Time is up. You drew a tile.",
+    pickup: `Time is up. You got ${r.count} tiles from the invalid melds.`,
+  }[r.type], r.type !== "finish");
+  startTurn();
+}
+const tileName = id => isJoker(id) ? "joker" : ["red", "orange", "black", "blue"][color(id)] + " " + num(id);
+const copyState = () => ({ hand: [...G.players[0].hand], table: G.table.map(m => [...m]), lock: G.openLock });
+function doMove(ids, target) {
+  const before = copyState();
+  const err = Rummy.move(G, ids, target);
+  if (err) { say(err, true); selected.clear(); return render(); }
+  history.push(before);
+  selected.clear();
+  if (!G.players[0].out && !G.openLock && Rummy.placed(G).length)
+    say(`Opening: ${Rummy.openingValue(G)} / ${Rummy.OPENING_MIN} points`);
+  else say(G.table.some(m => !Rummy.meldValue(m)) ? "The meld with the red border is not valid yet." : "");
+  render();
+}
+$("b-finish").onclick = () => {
+  const err = Rummy.finish(G);
+  if (err) return say(err, true);
+  fresh = new Set();
+  say("");
+  startTurn();
+};
+$("b-draw").onclick = () => {
+  const id = Rummy.draw(G);
+  fresh = new Set(id === null ? [] : [id]);
+  say(id === null ? "You passed." : `You drew: ${tileName(id)}.`);
+  startTurn();
+};
+$("b-undo").onclick = () => {
+  const s = history.pop();
+  G.players[0].hand = s.hand; G.table = s.table; G.openLock = s.lock;
+  selected.clear(); say(""); render();
+};
+$("b-reset").onclick = () => { Rummy.resetTurn(G); history = []; selected.clear(); say(""); render(); };
+$("b-before").onclick = () => { side = side === "before" ? null : "before"; render(); };
+// First tap: which tiles can be played. Second tap: how.
+$("b-help").onclick = () => {
+  if (tip === undefined) {
+    tip = Rummy.hint(G);
+    if (tip) say(`You can play ${tip.ids.length} tile(s): ${tip.ids.map(tileName).join(", ")}. Press Hint again to see how.`);
+  } else if (tip) side = side === "hint" ? null : "hint";
+  if (!tip) say(`No playable tile found${G.players[0].out ? "" : ` (your opening needs ${Rummy.OPENING_MIN} points)`}. ${G.stock.length ? "Draw one." : "Pass."}`);
+  render();
+};
+const byColor = (a, b) => isJoker(a) - isJoker(b) || color(a) - color(b) || num(a) - num(b);
+const byNum = (a, b) => isJoker(a) - isJoker(b) || num(a) - num(b) || color(a) - color(b);
+const sortHand = cmp => G.players[0].hand.sort(cmp);
+$("b-color").onclick = () => { sortHand(byColor); render(); };
+$("b-num").onclick = () => { sortHand(byNum); render(); };
+$("b-new").onclick = () => { $("b-back").hidden = false; $("start").hidden = false; };
+$("b-back").onclick = () => { $("start").hidden = true; };
+$("b-start").onclick = start;
+
+// ── Dragging by mouse and touch (pointer events; HTML5 drag is unreliable on phones) ──
+function dropTarget(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const zone = el && el.closest("#table, #rack");
+  if (!zone) return null;
+  const box = el.closest(".meld") || (zone.id === "rack" ? zone : null);
+  if (!box) return { el: zone, target: { type: "new" } };
+  const tiles = [...box.querySelectorAll(".tile")];
+  const over = el.closest(".tile");
+  const half = t => { const r = t.getBoundingClientRect(); return x > r.left + r.width / 2; };
+  let index = tiles.length;
+  if (over) index = tiles.indexOf(over) + half(over);
+  else if (box !== zone) index = tiles.filter(half).length;
+  return { el: box, target: box === zone ? { type: "rack", index } : { type: "meld", meld: Number(box.dataset.meld), index } };
+}
+function cancelDrag() {
+  if (drag && drag.ghost) drag.ghost.remove();
+  drag = null;
+  document.querySelectorAll(".drop").forEach(e => e.classList.remove("drop"));
+}
+document.addEventListener("pointerdown", e => {
+  const tile = e.target.closest("#table .tile, #rack .tile");
+  if (!tile || !myTurn() || drag || e.button) return;
+  drag = { id: Number(tile.dataset.id), x: e.clientX, y: e.clientY, pointer: e.pointerId, ghost: null };
+});
+document.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    if (!selected.has(drag.id)) selected.clear();
+    const all = [...G.table.flat(), ...G.players[0].hand];
+    drag.ids = selected.size ? all.filter(id => selected.has(id)) : [drag.id];
+    drag.ghost = document.createElement("div");
+    drag.ghost.id = "ghost";
+    drag.ghost.append(...drag.ids.map(tileEl));
+    document.body.append(drag.ghost);
+    drag.ids.forEach(id => document.querySelector(`#table [data-id="${id}"], #rack [data-id="${id}"]`).classList.add("drag"));
+  }
+  drag.ghost.style.left = e.clientX + "px";
+  drag.ghost.style.top = e.clientY + "px";
+  document.querySelectorAll(".drop").forEach(x => x.classList.remove("drop"));
+  const t = dropTarget(e.clientX, e.clientY);
+  if (t) t.el.classList.add("drop");
+});
+document.addEventListener("pointerup", e => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  const { id, ids, ghost } = drag;
+  cancelDrag();
+  if (!ghost) {
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+    return render();
+  }
+  const t = dropTarget(e.clientX, e.clientY);
+  if (!t) return render();
+  // Sorting within the rack is not a move, so it is not added to the undo history.
+  if (t.target.type === "rack" && ids.every(x => G.players[0].hand.includes(x))) {
+    Rummy.move(G, ids, t.target);
+    selected.clear();
+    return render();
+  }
+  doMove(ids, t.target);
+});
+document.addEventListener("pointercancel", () => { if (drag) { cancelDrag(); render(); } });
+</script>
+</body>
+</html>
